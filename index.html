@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>3D-тур квартиры</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css"/>
+  <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body, #panorama {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      background: #111317;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow: hidden;
+    }
+
+    .topbar {
+      position: fixed;
+      top: 14px;
+      left: 14px;
+      right: 14px;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .badge, .btn {
+      pointer-events: auto;
+      background: rgba(17, 19, 23, 0.72);
+      backdrop-filter: blur(8px);
+      color: #f3f4f6;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn:hover, .btn:focus-visible {
+      background: rgba(37, 99, 235, 0.85);
+      border-color: rgba(147, 197, 253, 0.7);
+      outline: none;
+    }
+
+    .btn:active { transform: scale(0.97); }
+    .btn.active {
+      background: rgba(22, 163, 74, 0.85);
+      border-color: rgba(134, 239, 172, 0.7);
+    }
+
+    .controls-right { display: flex; gap: 8px; }
+
+    .dock {
+      position: fixed;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      gap: 8px;
+      padding: 8px;
+      border-radius: 16px;
+      background: rgba(17, 19, 23, 0.72);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      max-width: calc(100vw - 24px);
+      overflow-x: auto;
+    }
+
+    .room-btn {
+      white-space: nowrap;
+      padding: 10px 16px;
+      font-size: 14px;
+    }
+
+    /* Стрелки-переходы (хотспоты) */
+    .tour-hotspot {
+      width: 46px;
+      height: 46px;
+      margin-left: -23px;
+      margin-top: -23px;
+      border-radius: 50%;
+      background: rgba(37, 99, 235, 0.88);
+      border: 3px solid #fff;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 20px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+    .tour-hotspot:hover { transform: scale(1.12); }
+
+    .tour-hotspot::after {
+      content: attr(data-label);
+      position: absolute;
+      bottom: 54px;
+      left: 50%;
+      transform: translateX(-50%);
+      white-space: nowrap;
+      background: rgba(17, 19, 23, 0.9);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 9px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      pointer-events: none;
+    }
+
+    /* Скрываем стандартную кнопку fullscreen Pannellum, чтобы не дублировать */
+    .pnlm-fullscreen-toggle-button { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="badge" id="roomTitle">Комната 1</div>
+    <div class="controls-right">
+      <button class="btn active" id="autoRotateBtn" type="button">Автоповорот: вкл</button>
+      <button class="btn" id="fullscreenBtn" type="button">Полный экран</button>
+    </div>
+  </div>
+
+  <div id="panorama"></div>
+
+  <div class="dock" id="roomDock"></div>
+
+  <script>
+    const ROOMS = {
+      room1: {
+        title: 'Комната 1',
+        panorama: 'room1.jpg',
+        yaw: 0,
+        pitch: 0,
+        hfov: 100,
+        hotSpots: [
+          // Пример перехода в следующую комнату, когда загрузите room2.jpg:
+          // { pitch: -4, yaw: 12, label: 'На балкон →', target: 'balcony' }
+        ]
+      }
+      // Добавляйте новые комнаты по аналогии:
+      // , balcony: {
+      //   title: 'Балкон',
+      //   panorama: 'room2.jpg',
+      //   yaw: 180,
+      //   pitch: 0,
+      //   hfov: 100,
+      //   hotSpots: [{ pitch: -4, yaw: 180, label: '← В комнату', target: 'room1' }]
+      // }
+    };
+
+    let autoRotateEnabled = true;
+    let currentScene = 'room1';
+
+    function makeHotspotDiv(hotSpotDiv, args) {
+      hotSpotDiv.classList.add('tour-hotspot');
+      hotSpotDiv.setAttribute('data-label', args.label || 'Переход');
+      hotSpotDiv.innerHTML = '➤';
+    }
+
+    const scenesConfig = {};
+    for (const [id, room] of Object.entries(ROOMS)) {
+      scenesConfig[id] = {
+        title: room.title,
+        type: 'equirectangular',
+        panorama: room.panorama,
+        yaw: room.yaw,
+        pitch: room.pitch,
+        hfov: room.hfov,
+        autoLoad: true,
+        autoRotate: autoRotateEnabled ? -2 : 0,
+        autoRotateInactivityDelay: 4000,
+        hotSpots: (room.hotSpots || []).map(hs => ({
+          pitch: hs.pitch,
+          yaw: hs.yaw,
+          cssClass: 'custom-hs',
+          createTooltipFunc: makeHotspotDiv,
+          createTooltipArgs: { label: hs.label },
+          clickHandlerFunc: () => viewer.loadScene(hs.target)
+        }))
+      };
+    }
+
+    const viewer = pannellum.viewer('panorama', {
+      default: {
+        firstScene: currentScene,
+        sceneFadeDuration: 600,
+        showControls: false,
+        compass: false,
+        keyboardZoom: true,
+        mouseZoom: true
+      },
+      scenes: scenesConfig
+    });
+
+    const roomTitleEl = document.getElementById('roomTitle');
+    const autoRotateBtn = document.getElementById('autoRotateBtn');
+    const fullscreenBtn = document.getElementById('fullscreenBtn');
+    const roomDockEl = document.getElementById('roomDock');
+
+    function renderDock() {
+      roomDockEl.innerHTML = '';
+      for (const [id, room] of Object.entries(ROOMS)) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn room-btn' + (id === currentScene ? ' active' : '');
+        btn.textContent = room.title;
+        btn.onclick = () => viewer.loadScene(id);
+        roomDockEl.appendChild(btn);
+      }
+      roomTitleEl.textContent = ROOMS[currentScene]?.title || '3D-тур';
+    }
+
+    function syncAutoRotateUI() {
+      autoRotateBtn.textContent = autoRotateEnabled ? 'Автоповорот: вкл' : 'Автоповорот: выкл';
+      autoRotateBtn.classList.toggle('active', autoRotateEnabled);
+    }
+
+    autoRotateBtn.addEventListener('click', () => {
+      autoRotateEnabled = !autoRotateEnabled;
+      if (autoRotateEnabled) {
+        viewer.startAutoRotate(-2);
+      } else {
+        viewer.stopAutoRotate();
+      }
+      syncAutoRotateUI();
+    });
+
+    // Если пользователь начал крутить сам — не мешаем, убираем подсветку автоповорота
+    viewer.on('mousedown', () => {
+      if (autoRotateEnabled) {
+        autoRotateEnabled = false;
+        syncAutoRotateUI();
+      }
+    });
+
+    viewer.on('scenechange', (sceneId) => {
+      currentScene = sceneId;
+      renderDock();
+      if (autoRotateEnabled) viewer.startAutoRotate(-2);
+    });
+
+    async function toggleFullscreen() {
+      const target = document.documentElement;
+      try {
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+          if (target.requestFullscreen) await target.requestFullscreen();
+          else if (target.webkitRequestFullscreen) target.webkitRequestFullscreen();
+        } else {
+          if (document.exitFullscreen) await document.exitFullscreen();
+          else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+        }
+      } catch (_) {
+        // На части ТВ-браузеров fullscreen может блокироваться — страница и так на весь экран
+      }
+    }
+
+    fullscreenBtn.addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', () => {
+      fullscreenBtn.classList.toggle('active', Boolean(document.fullscreenElement));
+    });
+
+    renderDock();
+    syncAutoRotateUI();
+  </script>
+</body>
+</html>
