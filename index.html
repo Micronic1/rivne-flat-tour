@@ -82,7 +82,6 @@
       font-size: 14px;
     }
 
-    /* Стрелки-переходы (хотспоты) */
     .tour-hotspot {
       width: 46px;
       height: 46px;
@@ -120,7 +119,6 @@
       pointer-events: none;
     }
 
-    /* Скрываем стандартную кнопку fullscreen Pannellum, чтобы не дублировать */
     .pnlm-fullscreen-toggle-button { display: none !important; }
   </style>
 </head>
@@ -141,24 +139,24 @@
     const ROOMS = {
       room1: {
         title: 'Комната 1',
-        panorama: 'room1.jpg',
+        panorama: 'room1.jpg?v=2',
         yaw: 0,
         pitch: 0,
         hfov: 100,
         hotSpots: [
-          // Пример перехода в следующую комнату, когда загрузите room2.jpg:
-          // { pitch: -4, yaw: 12, label: 'На балкон →', target: 'balcony' }
+          { pitch: -5, yaw: 15, label: 'В Комнату 2 →', target: 'room2' }
+        ]
+      },
+      room2: {
+        title: 'Комната 2',
+        panorama: 'room2.jpg?v=2',
+        yaw: 0,
+        pitch: 0,
+        hfov: 100,
+        hotSpots: [
+          { pitch: -5, yaw: 180, label: '← В Комнату 1', target: 'room1' }
         ]
       }
-      // Добавляйте новые комнаты по аналогии:
-      // , balcony: {
-      //   title: 'Балкон',
-      //   panorama: 'room2.jpg',
-      //   yaw: 180,
-      //   pitch: 0,
-      //   hfov: 100,
-      //   hotSpots: [{ pitch: -4, yaw: 180, label: '← В комнату', target: 'room1' }]
-      // }
     };
 
     let autoRotateEnabled = true;
@@ -238,7 +236,6 @@
       syncAutoRotateUI();
     });
 
-    // Если пользователь начал крутить сам — не мешаем, убираем подсветку автоповорота
     viewer.on('mousedown', () => {
       if (autoRotateEnabled) {
         autoRotateEnabled = false;
@@ -262,9 +259,7 @@
           if (document.exitFullscreen) await document.exitFullscreen();
           else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
         }
-      } catch (_) {
-        // На части ТВ-браузеров fullscreen может блокироваться — страница и так на весь экран
-      }
+      } catch (_) {}
     }
 
     fullscreenBtn.addEventListener('click', toggleFullscreen);
