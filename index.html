@@ -82,6 +82,7 @@
       font-size: 14px;
     }
 
+    /* Стрелки-переходы и точки фото */
     .tour-hotspot {
       width: 46px;
       height: 46px;
@@ -101,6 +102,7 @@
       transition: transform 0.15s ease;
     }
     .tour-hotspot:hover { transform: scale(1.12); }
+    .tour-hotspot.photo-hs { background: rgba(22, 163, 74, 0.9); }
 
     .tour-hotspot::after {
       content: attr(data-label);
@@ -119,8 +121,60 @@
       pointer-events: none;
     }
 
+    /* Модальное окно с фото душевой */
+    .photo-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(10, 12, 16, 0.88);
+      backdrop-filter: blur(6px);
+    }
+    .photo-modal.open { display: flex; }
+
+    .photo-modal-content {
+      position: relative;
+      max-width: min(92vw, 1000px);
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .photo-modal img {
+      max-width: 100%;
+      max-height: 82vh;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      object-fit: contain;
+      background: #000;
+    }
+    .photo-modal-caption {
+      color: #f3f4f6;
+      font-size: 14px;
+    }
+    .photo-modal-close {
+      position: absolute;
+      top: -12px;
+      right: -12px;
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      background: rgba(17, 19, 23, 0.92);
+      color: #fff;
+      font-size: 20px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    /* Скрываем стандартные элементы Pannellum */
+    .pnlm-fullscreen-toggle-button,
     .pnlm-title-box { display: none !important; }
-    .pnlm-fullscreen-toggle-button { display: none !important; }
   </style>
 </head>
 <body>
@@ -135,6 +189,14 @@
   <div id="panorama"></div>
 
   <div class="dock" id="roomDock"></div>
+
+  <div class="photo-modal" id="photoModal">
+    <div class="photo-modal-content">
+      <button class="photo-modal-close" id="photoModalClose" type="button">×</button>
+      <img id="photoModalImg" src="" alt="">
+      <div class="photo-modal-caption" id="photoModalCaption"></div>
+    </div>
+  </div>
 
   <script>
     const ROOMS = {
@@ -155,7 +217,8 @@
         pitch: 0,
         hfov: 100,
         hotSpots: [
-          { pitch: -0.3, yaw: 156.9, label: '← В Комнату 1', target: 'room1' }
+          { pitch: -0.3, yaw: 156.9, label: '← В Комнату 1', target: 'room1' },
+          { pitch: -1.6, yaw: -14.4, label: 'Душевая (фото)', photo: 'shower.jpg?v=1' }
         ]
       }
     };
@@ -165,8 +228,13 @@
 
     function makeHotspotDiv(hotSpotDiv, args) {
       hotSpotDiv.classList.add('tour-hotspot');
+      if (args.isPhoto) {
+        hotSpotDiv.classList.add('photo-hs');
+        hotSpotDiv.innerHTML = '📷';
+      } else {
+        hotSpotDiv.innerHTML = '➤';
+      }
       hotSpotDiv.setAttribute('data-label', args.label || 'Переход');
-      hotSpotDiv.innerHTML = '➤';
     }
 
     const scenesConfig = {};
@@ -186,8 +254,11 @@
           yaw: hs.yaw,
           cssClass: 'custom-hs',
           createTooltipFunc: makeHotspotDiv,
-          createTooltipArgs: { label: hs.label },
-          clickHandlerFunc: () => viewer.loadScene(hs.target)
+          createTooltipArgs: { label: hs.label, isPhoto: Boolean(hs.photo) },
+          clickHandlerFunc: () => {
+            if (hs.photo) openPhotoModal(hs.photo, hs.label);
+            else viewer.loadScene(hs.target);
+          }
         }))
       };
     }
@@ -266,6 +337,28 @@
     fullscreenBtn.addEventListener('click', toggleFullscreen);
     document.addEventListener('fullscreenchange', () => {
       fullscreenBtn.classList.toggle('active', Boolean(document.fullscreenElement));
+    });
+
+    const photoModal = document.getElementById('photoModal');
+    const photoModalImg = document.getElementById('photoModalImg');
+    const photoModalCaption = document.getElementById('photoModalCaption');
+    const photoModalClose = document.getElementById('photoModalClose');
+
+    function openPhotoModal(src, caption) {
+      photoModalImg.src = src;
+      photoModalCaption.textContent = caption || '';
+      photoModal.classList.add('open');
+    }
+    function closePhotoModal() {
+      photoModal.classList.remove('open');
+      photoModalImg.src = '';
+    }
+    photoModalClose.addEventListener('click', closePhotoModal);
+    photoModal.addEventListener('click', (e) => {
+      if (e.target === photoModal) closePhotoModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closePhotoModal();
     });
 
     renderDock();
